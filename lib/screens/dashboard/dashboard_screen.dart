@@ -11,18 +11,19 @@ import 'widgets/dashboard_widgets.dart';
 /// [AlertsGateway.watchAlerts] and current prices from
 /// [MarketPriceGateway.snapshots]. It never fabricates prices.
 ///
-/// [onOpenHistory] / [onOpenSettings] are hooks for AI 3's screens; when null
-/// the matching controls do nothing.
+/// This is the Alerts tab. [onOpenHome] (Watchlist), [onOpenChart] and
+/// [onOpenSettings] are the bottom-bar hooks; when null the matching tab does
+/// nothing.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
+    this.onOpenHome,
     this.onOpenChart,
-    this.onOpenHistory,
     this.onOpenSettings,
   });
 
+  final VoidCallback? onOpenHome;
   final VoidCallback? onOpenChart;
-  final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenSettings;
 
   @override
@@ -95,13 +96,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  String _greeting() {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
-    return 'Good evening';
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -119,10 +113,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final market = marketSnap.data;
                 return Column(
                   children: [
-                    _Header(onSettings: widget.onOpenSettings),
+                    const _Header(),
                     Expanded(
                       child: _Body(
-                        greeting: _greeting(),
                         loading: loading,
                         error: alertSnap.hasError,
                         alerts: alerts,
@@ -147,9 +140,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     DzBottomNav(
-                      currentIndex: 0,
+                      currentIndex: 1,
+                      onWatchlist: widget.onOpenHome,
                       onChart: widget.onOpenChart,
-                      onHistory: widget.onOpenHistory,
                       onSettings: widget.onOpenSettings,
                     ),
                   ],
@@ -164,13 +157,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({this.onSettings});
-  final VoidCallback? onSettings;
+  const _Header();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         children: [
           Container(
@@ -189,11 +181,6 @@ class _Header extends StatelessWidget {
                 style: DzText.body(w: FontWeight.w700)
                     .copyWith(letterSpacing: 0.3)),
           ),
-          DzCircleIconButton(
-            icon: Icons.settings,
-            onPressed: onSettings,
-            tooltip: 'Settings',
-          ),
         ],
       ),
     );
@@ -202,7 +189,6 @@ class _Header extends StatelessWidget {
 
 class _Body extends StatelessWidget {
   const _Body({
-    required this.greeting,
     required this.loading,
     required this.error,
     required this.alerts,
@@ -215,7 +201,6 @@ class _Body extends StatelessWidget {
     required this.onRetryMarket,
   });
 
-  final String greeting;
   final bool loading;
   final bool error;
   final List<ScreenAlert> alerts;
@@ -308,9 +293,6 @@ class _Body extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(greeting, style: DzText.body(color: DzColors.text2)
-                  .copyWith(fontSize: 15)),
-              const SizedBox(height: 2),
               Text('My Price Alerts', style: DzText.screenTitle()),
               const SizedBox(height: 10),
               if (!loading && !error)

@@ -7,6 +7,7 @@ import 'alert_service.dart';
 import 'background_monitoring_service.dart';
 import 'notification_service.dart';
 import 'storage_service.dart';
+import 'watchlist_service.dart';
 
 /// Single place that creates and wires the UI-isolate services.
 ///
@@ -25,6 +26,7 @@ class AppServices {
   late final NotificationService notifications;
   late final AlarmAudioService alarm;
   late final BackgroundMonitoringService monitoring;
+  late final WatchlistService watchlist;
 
   bool _initialized = false;
   StreamSubscription<void>? _alertsUpdatedSub;
@@ -40,6 +42,7 @@ class AppServices {
     alarm = AudioplayersAlarmAudioService();
     monitoring = BackgroundMonitoringService(storage);
     alerts = AlertService(storage, onAlertsChanged: monitoring.notifyAlertsChanged);
+    watchlist = WatchlistService(storage, monitoring);
 
     // Channels must exist before the foreground service is configured/started.
     await notifications.initialize();
@@ -69,6 +72,7 @@ class AppServices {
   Future<void> dispose() async {
     await _alertsUpdatedSub?.cancel();
     await alerts.dispose();
+    await watchlist.dispose();
     await alarm.dispose();
     await monitoring.dispose();
   }

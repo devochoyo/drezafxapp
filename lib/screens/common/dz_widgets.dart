@@ -147,31 +147,31 @@ class DzCircleIconButton extends StatelessWidget {
   }
 }
 
-/// Bottom navigation: Home | Chart | History | Settings.
+/// Bottom navigation: Watchlist | Alerts | Chart | Settings.
 /// Callbacks are optional so existing call sites stay valid.
 class DzBottomNav extends StatelessWidget {
   const DzBottomNav({
     super.key,
     this.currentIndex = 0,
-    this.onHome,
+    this.onWatchlist,
+    this.onAlerts,
     this.onChart,
-    this.onHistory,
     this.onSettings,
   });
 
   final int currentIndex;
-  final VoidCallback? onHome;
+  final VoidCallback? onWatchlist;
+  final VoidCallback? onAlerts;
   final VoidCallback? onChart;
-  final VoidCallback? onHistory;
   final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
     final items = <_NavItem>[
-      _NavItem('Home', Icons.home_outlined, onHome),
+      _NavItem('Watchlist', Icons.list_alt_outlined, onWatchlist),
+      _NavItem('Alerts', Icons.notifications_outlined, onAlerts),
       _NavItem('Chart', Icons.candlestick_chart_outlined, onChart),
-      _NavItem('History', Icons.history, onHistory),
-      _NavItem('Settings', Icons.settings, onSettings),
+      _NavItem('Settings', Icons.settings_outlined, onSettings),
     ];
 
     return Container(

@@ -68,6 +68,7 @@ class StorageService {
   static const _historyKey = 'drezafx.history';
   static const _settingsKey = 'drezafx.settings';
   static const _alarmStateKey = 'drezafx.alarm_state';
+  static const _watchlistKey = 'drezafx.watchlist';
 
   /// Oldest history entries beyond this count are dropped.
   static const int maxHistoryEntries = 500;
@@ -185,4 +186,20 @@ class StorageService {
 
   Future<void> saveAlarmState(AlarmState state) =>
       _store.write(_alarmStateKey, jsonEncode(state.toJson()));
+
+  // -------------------------------------------------------------- watchlist
+
+  /// Watchlist symbols (e.g. "EURUSD") in the order the user added them.
+  Future<List<String>> getWatchlist() async {
+    final raw = await _store.read(_watchlistKey);
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List).whereType<String>().toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveWatchlist(List<String> symbols) =>
+      _store.write(_watchlistKey, jsonEncode(symbols));
 }

@@ -23,13 +23,13 @@ class ChartScreen extends StatefulWidget {
   const ChartScreen({
     super.key,
     this.onOpenHome,
-    this.onOpenHistory,
+    this.onOpenAlerts,
     this.onOpenSettings,
     this.initialSymbol,
   });
 
   final VoidCallback? onOpenHome;
-  final VoidCallback? onOpenHistory;
+  final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenSettings;
   final String? initialSymbol;
 
@@ -100,6 +100,11 @@ class _ChartScreenState extends State<ChartScreen> {
     if (!mounted) return;
     await _controller.setTimeframe(loaded.timeframe);
     if (!mounted) return;
+    // A pair opened from the Watchlist becomes the last-used pair.
+    if (widget.initialSymbol != null) {
+      await _prefs.save(_controller.symbol, _controller.timeframe);
+      if (!mounted) return;
+    }
 
     // Attach features after the first frame so ScreenServices is available.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -269,9 +274,9 @@ class _ChartScreenState extends State<ChartScreen> {
                         // App bottom nav (hidden in landscape)
                         if (!_hideBottomNav)
                           DzBottomNav(
-                            currentIndex: 1,
-                            onHome: widget.onOpenHome,
-                            onHistory: widget.onOpenHistory,
+                            currentIndex: 2,
+                            onWatchlist: widget.onOpenHome,
+                            onAlerts: widget.onOpenAlerts,
                             onSettings: widget.onOpenSettings,
                           ),
                       ],

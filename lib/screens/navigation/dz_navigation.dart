@@ -6,13 +6,19 @@ import '../contracts/stage2_contracts.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../history/alert_history_screen.dart';
 import '../settings/settings_screen.dart';
+import '../watchlist/pairs_screen.dart';
+import '../watchlist/watchlist_screen.dart';
 
 /// Central navigation for the combined screen set.
 ///
-/// Structure: Dashboard is the ROOT route. Chart, History and Settings are
+/// Structure: the Watchlist is the ROOT route. Alerts, Chart and Settings are
 /// pushed on top of it (fade transition) and switch between each other with
-/// pushReplacement, so the stack never grows beyond Dashboard + one tab.
-/// Active Alarm is pushed on top of whatever is showing.
+/// pushReplacement, so the stack never grows beyond Watchlist + one tab.
+/// Pairs and History are pushed on top of whatever is showing. Active Alarm
+/// is pushed on top of everything.
+///
+/// Each method keeps the [NavigatorState] instead of the caller's context, so
+/// the callbacks still work after the calling screen was replaced.
 class DzNav {
   DzNav._();
 
@@ -24,45 +30,82 @@ class DzNav {
             FadeTransition(opacity: a, child: child),
       );
 
-  /// Back to the Dashboard (root), closing Chart/History/Settings/Alarm.
+  static void _show(NavigatorState nav, Widget page, bool replace) {
+    if (replace) {
+      nav.pushReplacement(_fade<void>(page));
+    } else {
+      nav.push(_fade<void>(page));
+    }
+  }
+
+  /// Back to the Watchlist (root), closing every other screen.
   static void home(BuildContext context) =>
       Navigator.of(context).popUntil((r) => r.isFirst);
 
-  /// Opens Chart from the Dashboard, or switches to it from another tab.
-  static void chart(BuildContext context, {bool replace = false}) {
-    final page = ChartScreen(
-      onOpenHome: () => home(context),
-      onOpenHistory: () => history(context, replace: true),
-      onOpenSettings: () => settings(context, replace: true),
-    );
+  /// Opens Alerts from the Watchlist, or switches to it from another tab.
+  static void alerts(BuildContext context, {bool replace = false}) {
     final nav = Navigator.of(context);
-    replace ? nav.pushReplacement(_fade(page)) : nav.push(_fade(page));
+    _show(
+      nav,
+      DashboardScreen(
+        onOpenHome: () => home(nav.context),
+        onOpenChart: () => chart(nav.context, replace: true),
+        onOpenSettings: () => settings(nav.context, replace: true),
+      ),
+      replace,
+    );
   }
 
-  /// Opens History from the Dashboard, or switches to it from another tab.
-  static void history(BuildContext context, {bool replace = false}) {
-    final page = AlertHistoryScreen(
-      onOpenHome: () => home(context),
-      onOpenChart: () => chart(context, replace: true),
-      onOpenSettings: () => settings(context, replace: true),
-    );
+  /// Opens Chart from the Watchlist, or switches to it from another tab.
+  /// [symbol] (e.g. "EURUSD") opens the chart on that pair.
+  static void chart(
+    BuildContext context, {
+    bool replace = false,
+    String? symbol,
+  }) {
     final nav = Navigator.of(context);
-    replace ? nav.pushReplacement(_fade(page)) : nav.push(_fade(page));
+    _show(
+      nav,
+      ChartScreen(
+        initialSymbol: symbol,
+        onOpenHome: () => home(nav.context),
+        onOpenAlerts: () => alerts(nav.context, replace: true),
+        onOpenSettings: () => settings(nav.context, replace: true),
+      ),
+      replace,
+    );
   }
 
-  /// Opens Settings from the Dashboard, or switches to it from another tab.
+  /// Opens Settings from the Watchlist, or switches to it from another tab.
   static void settings(BuildContext context, {bool replace = false}) {
-    final page = SettingsScreen(
-      onOpenHome: () => home(context),
-      onOpenChart: () => chart(context, replace: true),
-      onOpenHistory: () => history(context, replace: true),
-    );
     final nav = Navigator.of(context);
-    replace ? nav.pushReplacement(_fade(page)) : nav.push(_fade(page));
+    _show(
+      nav,
+      SettingsScreen(
+        onOpenHome: () => home(nav.context),
+        onOpenAlerts: () => alerts(nav.context, replace: true),
+        onOpenChart: () => chart(nav.context, replace: true),
+        onOpenHistory: () => history(nav.context),
+      ),
+      replace,
+    );
+  }
+
+  /// Opens Alert History (a row inside Settings, not a bottom-bar tab).
+  static void history(BuildContext context) {
+    final nav = Navigator.of(context);
+    _show(nav, const AlertHistoryScreen(), false);
+  }
+
+  /// Opens the Pairs screen (search and add pairs to the watchlist).
+  static void pairs(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PairsScreen()),
+    );
   }
 
   /// Opens the Active Alarm screen for [event] (also handles Alarm Stopped).
-  /// "View Alert History" returns to the Dashboard, then opens History.
+  /// "View Alert History" returns to the Watchlist, then opens History.
   static Future<void> alarm(BuildContext context, AlarmEvent event) {
     final nav = Navigator.of(context);
     return nav.push(
@@ -84,15 +127,18 @@ class DzNav {
   static const alarmRouteName = '/active_alarm';
 }
 
-/// The Dashboard with Chart/History/Settings wired. USE THIS as the app's `home`.
+/// The Watchlist with Alerts/Chart/Settings/Pairs wired. USE THIS as the
+/// app's `home`.
 class DrezaFxHome extends StatelessWidget {
   const DrezaFxHome({super.key});
 
   @override
-  Widget build(BuildContext context) => DashboardScreen(
+  Widget build(BuildContext context) => WatchlistScreen(
+        onOpenAlerts: () => DzNav.alerts(context),
         onOpenChart: () => DzNav.chart(context),
-        onOpenHistory: () => DzNav.history(context),
         onOpenSettings: () => DzNav.settings(context),
+        onOpenPair: (symbol) => DzNav.chart(context, symbol: symbol),
+        onAddPairs: () => DzNav.pairs(context),
       );
 }
 

@@ -10,3 +10,5 @@ export 'history/alert_history_screen.dart';
 export 'navigation/dz_navigation.dart';
 export 'settings/settings_screen.dart';
 export 'sound_selection/sound_selection_screen.dart';
+export 'watchlist/pairs_screen.dart';
+export 'watchlist/watchlist_screen.dart';

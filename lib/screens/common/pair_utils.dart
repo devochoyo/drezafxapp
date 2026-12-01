@@ -11,6 +11,37 @@ const List<String> kSupportedPairs = [
   'EURNOK', 'EURSEK', 'EURPLN', 'GBPNOK', 'GBPPLN', 'XAUUSD', 'XAGUSD',
 ];
 
+/// Full currency names, used for pair subtitles and for searching.
+const Map<String, String> _currencyNames = {
+  'EUR': 'Euro',
+  'USD': 'US Dollar',
+  'GBP': 'British Pound',
+  'JPY': 'Japanese Yen',
+  'CHF': 'Swiss Franc',
+  'CAD': 'Canadian Dollar',
+  'AUD': 'Australian Dollar',
+  'NZD': 'New Zealand Dollar',
+  'MXN': 'Mexican Peso',
+  'NOK': 'Norwegian Krone',
+  'SEK': 'Swedish Krona',
+  'PLN': 'Polish Zloty',
+  'ZAR': 'South African Rand',
+  'SGD': 'Singapore Dollar',
+  'TRY': 'Turkish Lira',
+  'XAU': 'Gold',
+  'XAG': 'Silver',
+};
+
+/// "EUR" -> "Euro". Unknown codes are returned as they are.
+String currencyName(String code) =>
+    _currencyNames[code.toUpperCase()] ?? code.toUpperCase();
+
+/// "EURUSD" -> "Euro / US Dollar".
+String pairName(String code) => code.length == 6
+    ? '${currencyName(code.substring(0, 3))} / '
+        '${currencyName(code.substring(3))}'
+    : code;
+
 String pairDisplay(String code) =>
     code.length == 6 ? '${code.substring(0, 3)}/${code.substring(3)}' : code;
 

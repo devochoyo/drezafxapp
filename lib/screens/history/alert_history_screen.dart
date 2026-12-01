@@ -8,17 +8,9 @@ import '../contracts/stage2_contracts.dart';
 
 /// Designs 10 (history list) and 11 (empty). Shows ONLY what
 /// [HistoryGateway.watchHistory] emits. Also has loading and error states.
+/// Opened from the Settings list, so it has a back button and no bottom bar.
 class AlertHistoryScreen extends StatefulWidget {
-  const AlertHistoryScreen({
-    super.key,
-    this.onOpenHome,
-    this.onOpenChart,
-    this.onOpenSettings,
-  });
-
-  final VoidCallback? onOpenHome;
-  final VoidCallback? onOpenChart;
-  final VoidCallback? onOpenSettings;
+  const AlertHistoryScreen({super.key});
 
   @override
   State<AlertHistoryScreen> createState() => _AlertHistoryScreenState();
@@ -90,35 +82,38 @@ class _AlertHistoryScreenState extends State<AlertHistoryScreen> {
         bottom: false,
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Alert History', style: DzText.screenTitle()),
-                    if (_error == null && entries != null && count > 0) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        count == 1
-                            ? '1 triggered alert'
-                            : '$count triggered alerts',
-                        style: DzText.body(color: DzColors.text2)
-                            .copyWith(fontSize: 15),
-                      ),
-                    ],
-                  ],
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 20, 12),
+              child: Row(
+                children: [
+                  DzCircleIconButton(
+                    icon: Icons.arrow_back,
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Alert History', style: DzText.screenTitle()),
+                        if (_error == null && entries != null && count > 0) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            count == 1
+                                ? '1 triggered alert'
+                                : '$count triggered alerts',
+                            style: DzText.body(color: DzColors.text2)
+                                .copyWith(fontSize: 15),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(child: body),
-            DzBottomNav(
-              currentIndex: 2,
-              onHome: widget.onOpenHome,
-              onChart: widget.onOpenChart,
-              onSettings: widget.onOpenSettings,
-            ),
           ],
         ),
       ),

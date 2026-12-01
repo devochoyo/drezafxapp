@@ -14,12 +14,16 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     this.onOpenHome,
+    this.onOpenAlerts,
     this.onOpenChart,
     this.onOpenHistory,
   });
 
   final VoidCallback? onOpenHome;
+  final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenChart;
+
+  /// Opens Alert History (listed inside Settings, not in the bottom bar).
   final VoidCallback? onOpenHistory;
 
   @override
@@ -134,6 +138,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       content = ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
         children: [
+          const _SectionLabel('ALERTS'),
+          _Group(children: [
+            _ValueRow(
+              label: 'Alert history',
+              value: '',
+              chevron: true,
+              onTap: widget.onOpenHistory,
+            ),
+          ]),
           const _SectionLabel('MARKET DATA'),
           _Group(children: [
             _ValueRow(
@@ -267,9 +280,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(child: content),
             DzBottomNav(
               currentIndex: 3,
-              onHome: widget.onOpenHome,
+              onWatchlist: widget.onOpenHome,
+              onAlerts: widget.onOpenAlerts,
               onChart: widget.onOpenChart,
-              onHistory: widget.onOpenHistory,
             ),
           ],
         ),
