@@ -37,7 +37,13 @@ class DrawingPoint {
   int get hashCode => Object.hash(time, price);
 }
 
-enum DrawingType { trendline, rectangle, horizontalLine }
+enum DrawingType {
+  trendline,
+  rectangle,
+  horizontalLine,
+  longPosition,
+  shortPosition,
+}
 
 @immutable
 class DrawingStyle {
@@ -106,6 +112,10 @@ class DrawingStyle {
         );
       case DrawingType.horizontalLine:
         return const DrawingStyle(colorValue: 0xFF929EAD, width: 1);
+      case DrawingType.longPosition:
+        return const DrawingStyle(colorValue: 0xFF089981, width: 1.2);
+      case DrawingType.shortPosition:
+        return const DrawingStyle(colorValue: 0xFFF23645, width: 1.2);
     }
   }
 }
@@ -166,6 +176,11 @@ class DrawingShape {
       // Validate minimum points.
       if (type == DrawingType.horizontalLine && pts.isEmpty) return null;
       if (type != DrawingType.horizontalLine && pts.length < 2) return null;
+      if ((type == DrawingType.longPosition ||
+              type == DrawingType.shortPosition) &&
+          pts.length < 3) {
+        return null;
+      }
       return DrawingShape(
         id: id,
         type: type,

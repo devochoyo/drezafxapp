@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 import '../../screens/common/dz_theme.dart';
 import '../contracts/chart_contracts.dart';
 import 'drawing_models.dart';
+import 'position_tool.dart';
 
-enum _DragKind { none, move, handle0, handle1 }
+enum _DragKind { none, move, handle0, handle1, handle2 }
 
 /// Drawing overlay (zOrder 100). Handles create / select / move / resize.
 class DrawingOverlay extends ChartOverlay {
@@ -117,6 +118,8 @@ class DrawingOverlay extends ChartOverlay {
           canvas.drawRect(Rect.fromPoints(Offset(x1, y1), Offset(x2, y2)), paint);
           break;
         case DrawingType.horizontalLine:
+        case DrawingType.longPosition:
+        case DrawingType.shortPosition:
           break;
       }
     }
@@ -160,6 +163,11 @@ class DrawingOverlay extends ChartOverlay {
         if (selected) {
           _drawHandle(canvas, Offset(plot.center.dx, y));
         }
+        break;
+
+      case DrawingType.longPosition:
+      case DrawingType.shortPosition:
+        PositionTool.paint(canvas, map, s, selected: selected);
         break;
 
       case DrawingType.trendline:
@@ -240,6 +248,11 @@ class DrawingOverlay extends ChartOverlay {
         final y = map.priceToY(s.points.first.price);
         return (pos.dy - y).abs() <= slop;
 
+      case DrawingType.longPosition:
+      case DrawingType.shortPosition:
+        if (s.points.length < 3) return false;
+        return PositionTool.rect(s, map).inflate(slop).contains(pos);
+
       case DrawingType.trendline:
         if (s.points.length < 2) return false;
         final a = Offset(
@@ -277,7 +290,8 @@ class DrawingOverlay extends ChartOverlay {
     const r = 14.0;
     if (s.type == DrawingType.horizontalLine) return null;
     if (s.points.isEmpty) return null;
-    for (var i = 0; i < s.points.length && i < 2; i++) {
+    final maxH = PositionTool.isPosition(s.type) ? 3 : 2;
+    for (var i = 0; i < s.points.length && i < maxH; i++) {
       final o = Offset(
           map.timeToX(s.points[i].time), map.priceToY(s.points[i].price));
       if ((pos - o).distance <= r) return i;
@@ -308,7 +322,8 @@ class DrawingOverlay extends ChartOverlay {
   @override
   void onDragStart(Offset position, ChartCoordinateMapper map) {
     if (armedTool != null) {
-      if (armedTool == DrawingType.horizontalLine) {
+      if (armedTool == DrawingType.horizontalLine ||
+          PositionTool.isPosition(armedTool!)) {
         _placePoint(position, map);
         return;
       }
@@ -335,6 +350,8 @@ class DrawingOverlay extends ChartOverlay {
       _drag = _DragKind.handle0;
     } else if (handle == 1) {
       _drag = _DragKind.handle1;
+    } else if (handle == 2) {
+      _drag = _DragKind.handle2;
     } else {
       _drag = _DragKind.move;
     }
@@ -366,6 +383,19 @@ class DrawingOverlay extends ChartOverlay {
           DrawingPoint(time: p.time + dTime, price: p.price + dPrice),
       ];
       _replaceShape(shape.id, shape.copyWith(points: moved));
+    } else if (PositionTool.isPosition(shape.type) &&
+        _drag != _DragKind.none) {
+      final idx = _drag == _DragKind.handle0
+          ? 0
+          : (_drag == _DragKind.handle1 ? 1 : 2);
+      final pts = PositionTool.dragHandle(
+        type: shape.type,
+        start: startPts,
+        idx: idx,
+        to: _pointFromOffset(position, map),
+        precision: map.pricePrecision,
+      );
+      _replaceShape(shape.id, shape.copyWith(points: pts));
     } else if (_drag == _DragKind.handle0 || _drag == _DragKind.handle1) {
       final idx = _drag == _DragKind.handle0 ? 0 : 1;
       final pts = List<DrawingPoint>.from(startPts);
@@ -412,6 +442,10 @@ class DrawingOverlay extends ChartOverlay {
 
     if (tool == DrawingType.horizontalLine) {
       _finishShape([pt]);
+      return;
+    }
+    if (PositionTool.isPosition(tool)) {
+      _finishShape(PositionTool.defaults(tool, position, map));
       return;
     }
 

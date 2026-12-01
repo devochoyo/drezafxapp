@@ -22,6 +22,22 @@ class DrawingStyleBar extends StatelessWidget {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final style = shape.style;
 
+    // Position tools use TradingView colours; only deletion is offered.
+    if (shape.type == DrawingType.longPosition ||
+        shape.type == DrawingType.shortPosition) {
+      return Material(
+        color: DzColors.elevated,
+        borderRadius: BorderRadius.circular(24),
+        elevation: 4,
+        child: IconButton(
+          icon: const Icon(Icons.delete_outline, size: 24),
+          color: DzColors.danger,
+          onPressed: onDelete,
+          tooltip: 'Delete',
+        ),
+      );
+    }
+
     final colors = Row(
       mainAxisSize: MainAxisSize.min,
       children: [

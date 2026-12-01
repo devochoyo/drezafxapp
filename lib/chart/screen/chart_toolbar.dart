@@ -195,7 +195,7 @@ class ChartToolsSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 64,
+      width: 56,
       decoration: const BoxDecoration(
         color: DzColors.bg2,
         border: Border(right: BorderSide(color: DzColors.border)),
@@ -205,7 +205,7 @@ class ChartToolsSidebar extends StatelessWidget {
         child: SingleChildScrollView(
           child: Column(
             children: [
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               ValueListenableBuilder<bool>(
                 valueListenable: freeMove,
                 builder: (_, on, __) => _SideBtn(
@@ -234,6 +234,28 @@ class ChartToolsSidebar extends StatelessWidget {
                         tool == DrawingType.trendline
                             ? null
                             : DrawingType.trendline,
+                      ),
+                    ),
+                    _SideBtn(
+                      icon: Icons.trending_up,
+                      tooltip: 'Long position',
+                      active: tool == DrawingType.longPosition,
+                      activeColor: const Color(0xFF089981),
+                      onTap: () => onTool(
+                        tool == DrawingType.longPosition
+                            ? null
+                            : DrawingType.longPosition,
+                      ),
+                    ),
+                    _SideBtn(
+                      icon: Icons.trending_down,
+                      tooltip: 'Short position',
+                      active: tool == DrawingType.shortPosition,
+                      activeColor: const Color(0xFFF23645),
+                      onTap: () => onTool(
+                        tool == DrawingType.shortPosition
+                            ? null
+                            : DrawingType.shortPosition,
                       ),
                     ),
                     _SideBtn(
@@ -283,7 +305,7 @@ class _SideDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+        padding: EdgeInsets.symmetric(vertical: 4, horizontal: 10),
         child: Divider(height: 1, color: DzColors.border),
       );
 }
@@ -294,37 +316,39 @@ class _SideBtn extends StatelessWidget {
     required this.tooltip,
     required this.active,
     required this.onTap,
+    this.activeColor = DzColors.accent,
   });
 
   final IconData icon;
   final String tooltip;
   final bool active;
   final VoidCallback onTap;
+  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Tooltip(
         message: tooltip,
         child: Material(
           color: active
-              ? DzColors.tint(DzColors.bg2, DzColors.accent, 0.22)
+              ? DzColors.tint(DzColors.bg2, activeColor, 0.22)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             onTap: () {
               HapticFeedback.selectionClick();
               onTap();
             },
             child: SizedBox(
-              width: 48,
-              height: 48,
+              width: 42,
+              height: 38,
               child: Icon(
                 icon,
-                size: 26,
-                color: active ? DzColors.accent : DzColors.text2,
+                size: 23,
+                color: active ? activeColor : DzColors.text2,
               ),
             ),
           ),
