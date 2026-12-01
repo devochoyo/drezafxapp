@@ -5,7 +5,6 @@ import '../common/dz_widgets.dart';
 import '../contracts/screen_contracts.dart';
 import '../contracts/stage2_contracts.dart';
 import '../sound_selection/sound_selection_screen.dart';
-import 'market_data_setup_screen.dart';
 
 /// Design 12. Only the controls shown in the design are present. Persisted
 /// values go through [SettingsGateway]; the screen has no storage of its own.
@@ -145,17 +144,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: '',
               chevron: true,
               onTap: widget.onOpenHistory,
-            ),
-          ]),
-          const _SectionLabel('MARKET DATA'),
-          _Group(children: [
-            _ValueRow(
-              label: 'Price provider (Deriv)',
-              value: 'No setup needed',
-              valueColor: DzColors.accent,
-              chevron: true,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const MarketDataSetupScreen())),
             ),
           ]),
           const _SectionLabel('NOTIFICATIONS'),

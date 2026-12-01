@@ -299,6 +299,13 @@ class DrawingOverlay extends ChartOverlay {
   }
 
   @override
+  void onEmptyTap() {
+    if (selectedId == null) return;
+    selectedId = null;
+    notifyListeners();
+  }
+
+  @override
   void onDragStart(Offset position, ChartCoordinateMapper map) {
     if (armedTool != null) {
       if (armedTool == DrawingType.horizontalLine) {

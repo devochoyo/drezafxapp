@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' hide Viewport;
 
 import '../../models/currency_pair.dart';
+import '../../services/chart_replay_service.dart';
 import '../contracts/chart_contracts.dart';
 import 'mapper_impl.dart';
 import 'viewport.dart';
@@ -44,6 +45,13 @@ class ChartControllerImpl extends ChartController {
   String? _errorMessage;
   ChartLinkState _linkState = ChartLinkState.offline;
   List<Candle> _candles = const [];
+
+  /// Real history of the current timeframe (what the data service gave us).
+  /// While a replay is active [_candles] is composed from this + the replay.
+  List<Candle> _history = const [];
+  ChartReplayService? _replay;
+  int _replayRev = -1;
+  bool _replayHistoryReady = false;
   double? _prevDailyClose;
   Candle? _crosshairCandle;
 
@@ -123,6 +131,11 @@ class ChartControllerImpl extends ChartController {
   Future<void> setSymbol(String symbol) async {
     final s = symbol.toUpperCase();
     if (s == _symbol) return;
+    // Replay data belongs to one pair: changing pair ends the replay.
+    _replayWasOwning = false;
+    _replayHistoryReady = false;
+    _replayRev = -1;
+    _replay?.stop();
     _symbol = s;
     _mapper.pricePrecision = _precisionFor(s);
     _crosshairCandle = null;
@@ -177,6 +190,70 @@ class ChartControllerImpl extends ChartController {
     _viewport.expandPriceRangeToInclude(price);
   }
 
+  // ---- replay -------------------------------------------------------------
+
+  /// Hooks the replay service. While it is active the chart shows replayed
+  /// candles for ANY timeframe; the replay itself never resets on a
+  /// timeframe change.
+  void attachReplay(ChartReplayService replay) {
+    _replay?.removeListener(_onReplayChanged);
+    _replay = replay;
+    replay.addListener(_onReplayChanged);
+  }
+
+  bool _replayWasOwning = false;
+
+  void _onReplayChanged() {
+    final r = _replay;
+    if (r == null || _disposed) return;
+    if (r.isActive) {
+      if (!_replayWasOwning) {
+        // Entering replay: stop the live feed, keep the same view.
+        _replayWasOwning = true;
+        _replayHistoryReady = false;
+        _replayRev = -1;
+        _liveSub?.cancel();
+        _liveSub = null;
+        _crosshairCandle = null;
+        // History is re-anchored at the replay start, then composed.
+        _reload(keepViewport: true);
+        return;
+      }
+      _applyReplay();
+    } else if (_replayWasOwning && !r.ownsChart) {
+      // Replay ended: back to live data.
+      _replayWasOwning = false;
+      _replayHistoryReady = false;
+      _replayRev = -1;
+      _reload(keepViewport: false);
+    }
+  }
+
+  void _applyReplay() {
+    final r = _replay;
+    if (r == null || !r.isActive || !_replayHistoryReady) return;
+    final before = _candles.length;
+    final beforeLastTime = _candles.isEmpty ? null : _candles.last.time;
+    _candles = r.compose(_history, _timeframe);
+    _mapper.updateCandles(_candles);
+    _viewport.setCandleCount(_candles.length);
+    final newBar = _candles.length != before ||
+        (beforeLastTime != null && _candles.last.time != beforeLastTime);
+    if (_replayRev < 0) {
+      // First frame of the replay: show the cut line near the right edge.
+      _viewport.scrollToLatest(rightPadSlots: 12);
+      _viewport.resetPriceScale();
+    } else if (newBar && _viewport.isAtLiveEdge) {
+      _viewport.scrollToLatest(rightPadSlots: 12);
+    }
+    _replayRev = 1;
+    if (!_viewport.isPriceScaleManual && _viewport.isAtLiveEdge) {
+      _viewport.autoFitPrice(_candles);
+    }
+    _viewportNotifier.notify();
+    notifyListeners();
+  }
+
   // ---- internal API used by ChartView -----------------------------------
 
   Viewport get viewport => _viewport;
@@ -223,15 +300,39 @@ class ChartControllerImpl extends ChartController {
     // Cancel previous live sub.
     await _liveSub?.cancel();
     _liveSub = null;
+    final replaying = _replay?.isActive ?? false;
 
     try {
       // Show cache instantly if present.
-      final list = await _data.loadInitial(_symbol, _timeframe, count: 500);
+      final list = replaying
+          ? await _data.loadOlder(
+              _symbol,
+              _timeframe,
+              beforeTime: _replay!.anchorBucket(_timeframe),
+              count: 500,
+            )
+          : await _data.loadInitial(_symbol, _timeframe, count: 500);
       if (gen != _loadGen || _disposed) return;
 
-      _setCandles(list, resetView: !keepViewport);
+      _history = List<Candle>.from(list);
+      if (replaying) {
+        // Same replay, new timeframe: recompose, keep the replay position.
+        _candles = _replay!.compose(_history, _timeframe);
+        _mapper.updateCandles(_candles);
+        _viewport.setCandleCount(_candles.length);
+        if (!keepViewport || _replayRev < 0) {
+          _viewport.setVisibleCount(80);
+          _viewport.scrollToLatest(rightPadSlots: 12);
+          _viewport.resetPriceScale();
+        }
+        _replayRev = 1;
+        _replayHistoryReady = true;
+        _viewport.autoFitPrice(_candles);
+      } else {
+        _setCandles(list, resetView: !keepViewport);
+      }
       _loadState =
-          list.isEmpty ? ChartLoadState.empty : ChartLoadState.ready;
+          _candles.isEmpty ? ChartLoadState.empty : ChartLoadState.ready;
       notifyListeners();
 
       // Previous daily close (non-blocking).
@@ -241,7 +342,8 @@ class ChartControllerImpl extends ChartController {
         notifyListeners();
       });
 
-      // Live stream.
+      // Live stream (not while replaying).
+      if (replaying) return;
       _liveSub = _data.watchLive(_symbol, _timeframe).listen(
         _onLiveCandle,
         onError: (Object e) {
@@ -258,7 +360,14 @@ class ChartControllerImpl extends ChartController {
 
   void _onLiveCandle(Candle c) {
     if (_disposed) return;
+    if (_replay?.ownsChart ?? false) return;
+    if (_history.isNotEmpty && _history.last.time == c.time) {
+      _history = List<Candle>.from(_history)..[_history.length - 1] = c;
+    } else if (_history.isNotEmpty && c.time > _history.last.time) {
+      _history = List<Candle>.from(_history)..add(c);
+    }
     if (_candles.isEmpty) {
+      _history = [c];
       _setCandles([c], resetView: true);
       _loadState = ChartLoadState.ready;
       notifyListeners();
@@ -332,7 +441,7 @@ class ChartControllerImpl extends ChartController {
         count: 500,
       );
       if (_disposed || older.isEmpty) return;
-      final merged = [...older, ..._candles];
+      final merged = [...older, ..._history];
       // Dedup by time.
       final map = <int, Candle>{};
       for (final c in merged) {
@@ -344,7 +453,10 @@ class ChartControllerImpl extends ChartController {
         result = result.sublist(result.length - _maxCandles);
       }
       final shift = result.length - _candles.length;
-      _candles = result;
+      _history = result;
+      _candles = (_replay?.isActive ?? false)
+          ? _replay!.compose(_history, _timeframe)
+          : result;
       _mapper.updateCandles(_candles);
       _viewport.setCandleCount(_candles.length);
       // Keep visual position stable.
@@ -384,6 +496,7 @@ class ChartControllerImpl extends ChartController {
   void dispose() {
     _disposed = true;
     _loadGen++;
+    _replay?.removeListener(_onReplayChanged);
     _liveSub?.cancel();
     _linkSub?.cancel();
     _viewport.removeListener(_onViewportChanged);

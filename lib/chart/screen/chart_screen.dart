@@ -5,18 +5,21 @@ import 'package:flutter/material.dart';
 import '../../models/currency_pair.dart';
 import '../../screens/common/dz_theme.dart';
 import '../../screens/common/dz_widgets.dart';
+import '../../services/chart_replay_service.dart';
 import '../chart_features.dart';
 import '../contracts/chart_contracts.dart';
 import '../data/deriv_chart_data_service.dart';
 import '../engine/chart_controller_impl.dart';
 import '../engine/chart_view.dart';
+import '../drawing/drawing_feature.dart';
+import '../drawing/drawing_models.dart';
 import 'chart_header.dart';
 import 'chart_prefs.dart';
+import 'chart_replay_bar.dart';
 import 'chart_state_banners.dart';
 import 'chart_toolbar.dart';
 import 'orientation_controller.dart';
 import 'symbol_sheet.dart';
-import 'timeframe_sheet.dart';
 
 /// Full Chart tab: header, native chart, toolbar, sheets, landscape.
 class ChartScreen extends StatefulWidget {
@@ -43,6 +46,8 @@ class _ChartScreenState extends State<ChartScreen> {
   late final ChartPrefs _prefs;
   late final OrientationController _orientation;
   late final List<ChartFeature> _features;
+  late final ChartReplayService _replay;
+  late final ReplayCutOverlay _replayOverlay;
 
   final Listenable _featureListenable = _MergedListenable([]);
 
@@ -85,6 +90,12 @@ class _ChartScreenState extends State<ChartScreen> {
 
     _controller.viewportChanges.addListener(_syncFreeMove);
 
+    // Replay: one shared clock; survives timeframe changes.
+    _replay = ChartReplayService(data: _dataService);
+    _controller.attachReplay(_replay);
+    _replayOverlay = ReplayCutOverlay(service: _replay, controller: _controller);
+    _controller.addOverlay(_replayOverlay);
+
     _bootstrap();
   }
 
@@ -125,7 +136,10 @@ class _ChartScreenState extends State<ChartScreen> {
     _orientation.restore();
     _controller.viewportChanges.removeListener(_syncFreeMove);
     _freeMove.dispose();
+    _controller.removeOverlay(_replayOverlay);
+    _replayOverlay.dispose();
     _controller.dispose();
+    _replay.dispose();
     super.dispose();
   }
 
@@ -142,15 +156,39 @@ class _ChartScreenState extends State<ChartScreen> {
     await _prefs.save(_controller.symbol, _controller.timeframe);
   }
 
-  Future<void> _pickTimeframe() async {
-    final chosen = await showTimeframeSheet(
-      context,
-      current: _controller.timeframe,
-    );
-    if (chosen == null || !mounted) return;
-    if (chosen == _controller.timeframe) return;
-    await _controller.setTimeframe(chosen);
+  Future<void> _selectTimeframe(ChartTimeframe tf) async {
+    if (tf == _controller.timeframe) return;
+    // Replay (if any) is untouched: the controller recomposes the new
+    // timeframe from the same replay clock.
+    await _controller.setTimeframe(tf);
+    if (!mounted) return;
     await _prefs.save(_controller.symbol, _controller.timeframe);
+  }
+
+  void _onReplayTap() {
+    if (_replay.inReplayMode) {
+      if (_replay.isSelecting) {
+        _replay.cancelSelecting();
+      } else {
+        _replay.stop();
+      }
+    } else {
+      _replay.beginSelecting();
+    }
+  }
+
+  DrawingChartFeature? get _drawing {
+    for (final f in _features) {
+      if (f is DrawingChartFeature) return f;
+    }
+    return null;
+  }
+
+  ChartToolbarItem? _itemById(String id) {
+    for (final i in _allToolbarItems()) {
+      if (i.id == id) return i;
+    }
+    return null;
   }
 
   Future<void> _toggleOrientation() async {
@@ -181,29 +219,22 @@ class _ChartScreenState extends State<ChartScreen> {
                     final landscape =
                         orientation == Orientation.landscape ||
                             _orientation.isLandscape;
-                    return Column(
+                    final content = Column(
                       children: [
                         // Header
                         ListenableBuilder(
-                          listenable: _featureListenable,
+                          listenable: Listenable.merge([
+                            _featureListenable,
+                            _replay,
+                          ]),
                           builder: (_, __) => ChartHeader(
-                          controller: _controller,
-                          topBarItems: _topBarItems(),
-                          onPairTap: _pickSymbol,
-                          trailing: landscape
-                              ? [
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.stay_current_portrait_outlined,
-                                      size: 20,
-                                    ),
-                                    color: DzColors.text2,
-                                    tooltip: 'Portrait',
-                                    onPressed: _toggleOrientation,
-                                  ),
-                                ]
-                              : null,
-                        ),
+                            controller: _controller,
+                            landscape: landscape,
+                            replayOn: _replay.inReplayMode,
+                            onReplay: _onReplayTap,
+                            onToggleOrientation: _toggleOrientation,
+                            onPairTap: _pickSymbol,
+                          ),
                         ),
                         // Link / market-closed pill
                         _StatusRow(controller: _controller),
@@ -240,12 +271,8 @@ class _ChartScreenState extends State<ChartScreen> {
                                   return const SizedBox.shrink();
                                 },
                               ),
-                              // In-plot buttons (bottom-right)
-                              _InPlotButtons(
-                                controller: _controller,
-                                landscape: landscape,
-                                onToggleOrientation: _toggleOrientation,
-                              ),
+                              // In-plot "jump to latest" button
+                              _InPlotButtons(controller: _controller),
                               // Feature floating widgets
                               ListenableBuilder(
                                 listenable: _featureListenable,
@@ -257,19 +284,33 @@ class _ChartScreenState extends State<ChartScreen> {
                             ],
                           ),
                         ),
-                        // Toolbar
+                        // Replay controls (above the timeframe bar)
+                        ChartReplayBar(
+                          service: _replay,
+                          controller: _controller,
+                          overlay: _replayOverlay,
+                          landscape: landscape,
+                        ),
+                        // Timeframe bar + tools
                         ListenableBuilder(
                           listenable: Listenable.merge([
                             _controller,
                             _featureListenable,
                           ]),
-                          builder: (_, __) => ChartToolbar(
-                            symbol: _controller.symbol,
-                            timeframe: _controller.timeframe,
-                            items: _allToolbarItems(),
-                            onPairTap: _pickSymbol,
-                            onTimeframeTap: _pickTimeframe,
-                          ),
+                          builder: (_, __) => landscape
+                              ? ChartLandscapeBottomBar(
+                                  symbol: _controller.symbol,
+                                  timeframe: _controller.timeframe,
+                                  onPairTap: _pickSymbol,
+                                  onTimeframe: _selectTimeframe,
+                                )
+                              : ChartToolbar(
+                                  symbol: _controller.symbol,
+                                  timeframe: _controller.timeframe,
+                                  items: _allToolbarItems(),
+                                  onPairTap: _pickSymbol,
+                                  onTimeframe: _selectTimeframe,
+                                ),
                         ),
                         // App bottom nav (hidden in landscape)
                         if (!_hideBottomNav)
@@ -279,6 +320,27 @@ class _ChartScreenState extends State<ChartScreen> {
                             onAlerts: widget.onOpenAlerts,
                             onSettings: widget.onOpenSettings,
                           ),
+                      ],
+                    );
+
+                    if (!landscape) return content;
+
+                    // Landscape: TradingView-style tools sidebar on the left.
+                    final drawing = _drawing;
+                    final alarm = _itemById('alarm');
+                    return Row(
+                      children: [
+                        ChartToolsSidebar(
+                          freeMove: _freeMove,
+                          onFreeMove: _toggleFreeMove,
+                          armed: drawing?.armedType ??
+                              ValueNotifier<DrawingType?>(null),
+                          onTool: (t) => drawing?.armTool(t),
+                          alarmActive: alarm?.active ??
+                              ValueNotifier<bool>(false),
+                          onAlarm: alarm?.onTap ?? () {},
+                        ),
+                        Expanded(child: content),
                       ],
                     );
                   },
@@ -302,14 +364,6 @@ class _ChartScreenState extends State<ChartScreen> {
     for (final f in _features) {
       items.addAll(f.toolbarItems(context));
     }
-    return items;
-  }
-
-  List<ChartToolbarItem> _topBarItems() {
-    final items = _allToolbarItems()
-        .where((i) => i.placement == ChartToolbarPlacement.topBar)
-        .toList()
-      ..sort((a, b) => a.order.compareTo(b.order));
     return items;
   }
 
@@ -362,15 +416,9 @@ class _StatusRow extends StatelessWidget {
 }
 
 class _InPlotButtons extends StatelessWidget {
-  const _InPlotButtons({
-    required this.controller,
-    required this.landscape,
-    required this.onToggleOrientation,
-  });
+  const _InPlotButtons({required this.controller});
 
   final ChartControllerImpl controller;
-  final bool landscape;
-  final VoidCallback onToggleOrientation;
 
   @override
   Widget build(BuildContext context) {
@@ -379,6 +427,7 @@ class _InPlotButtons extends StatelessWidget {
       builder: (_, __) {
         final showLatest = !controller.isAtLiveEdge ||
             controller.isPriceScaleManual;
+        if (!showLatest) return const SizedBox.shrink();
         return Positioned(
           right: controller.mapper.plotRect.width > 0
               ? (MediaQuery.sizeOf(context).width -
@@ -386,28 +435,13 @@ class _InPlotButtons extends StatelessWidget {
                   8
               : 76,
           bottom: 28,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showLatest)
-                _RoundBtn(
-                  icon: Icons.keyboard_double_arrow_right,
-                  color: DzColors.accent,
-                  onTap: () {
-                    controller.scrollToLatest();
-                    controller.resetPriceScale();
-                  },
-                ),
-              if (!landscape) ...[
-                const SizedBox(height: 8),
-                _RoundBtn(
-                  icon: Icons.crop_landscape_outlined,
-                  color: DzColors.text2,
-                  outlined: true,
-                  onTap: onToggleOrientation,
-                ),
-              ],
-            ],
+          child: _RoundBtn(
+            icon: Icons.keyboard_double_arrow_right,
+            color: DzColors.accent,
+            onTap: () {
+              controller.scrollToLatest();
+              controller.resetPriceScale();
+            },
           ),
         );
       },

@@ -329,6 +329,17 @@ class _ChartViewState extends State<ChartView>
       _maybeDoubleTapAxis();
     }
 
+    // Clean tap on empty plot area → let overlays deselect.
+    if (!_isPanning &&
+        !_isScalingPrice &&
+        _downPos != null &&
+        c.mapper.plotRect.contains(_downPos!) &&
+        (e.localPosition - _downPos!).distance < 8) {
+      for (final o in List<ChartOverlay>.from(c.overlays)) {
+        o.onEmptyTap();
+      }
+    }
+
     // Clear crosshair on a clean tap.
     if (!_isPanning &&
         !_isScalingPrice &&

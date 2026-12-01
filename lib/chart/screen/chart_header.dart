@@ -1,25 +1,27 @@
 import 'package:flutter/material.dart';
 
 import '../../screens/common/dz_theme.dart';
-import '../contracts/chart_contracts.dart';
 import '../engine/chart_controller_impl.dart';
 
 /// Top-left: green dot + SYMBOL, TF + price / change (or OHLC when crosshair).
-/// Top-right: feature items with [ChartToolbarPlacement.topBar] (undo/redo).
+/// Top-right: Replay button + orientation toggle.
 class ChartHeader extends StatelessWidget {
   const ChartHeader({
     super.key,
     required this.controller,
-    required this.topBarItems,
+    required this.landscape,
+    required this.replayOn,
+    required this.onReplay,
+    required this.onToggleOrientation,
     this.onPairTap,
-    this.trailing,
   });
 
   final ChartControllerImpl controller;
-  final List<ChartToolbarItem> topBarItems;
+  final bool landscape;
+  final bool replayOn;
+  final VoidCallback onReplay;
+  final VoidCallback onToggleOrientation;
   final VoidCallback? onPairTap;
-  /// Extra widgets on the far right (e.g. landscape phone icon).
-  final List<Widget>? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -112,10 +114,30 @@ class ChartHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              // Right: top-bar feature items + optional trailing
-              for (final item in topBarItems)
-                _TopIcon(item: item),
-              if (trailing != null) ...trailing!,
+              // Right: Replay + orientation toggle
+              _ReplayButton(on: replayOn, onTap: onReplay),
+              const SizedBox(width: 8),
+              Material(
+                color: DzColors.elevated,
+                shape: const CircleBorder(
+                  side: BorderSide(color: DzColors.border),
+                ),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onToggleOrientation,
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Icon(
+                      landscape
+                          ? Icons.stay_current_portrait_outlined
+                          : Icons.crop_landscape_outlined,
+                      size: 24,
+                      color: DzColors.text2,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         );
@@ -124,45 +146,39 @@ class ChartHeader extends StatelessWidget {
   }
 }
 
-class _TopIcon extends StatelessWidget {
-  const _TopIcon({required this.item});
-  final ChartToolbarItem item;
+class _ReplayButton extends StatelessWidget {
+  const _ReplayButton({required this.on, required this.onTap});
+  final bool on;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final enabledListenable = item.enabled;
-    final activeListenable = item.active;
-
-    Widget icon = IconButton(
-      icon: Icon(item.icon, size: 20),
-      tooltip: item.tooltip,
-      color: DzColors.text2,
-      onPressed: item.onTap,
-      visualDensity: VisualDensity.compact,
-    );
-
-    if (enabledListenable != null) {
-      icon = ValueListenableBuilder<bool>(
-        valueListenable: enabledListenable,
-        builder: (_, enabled, child) => Opacity(
-          opacity: enabled ? 1 : 0.35,
-          child: IgnorePointer(ignoring: !enabled, child: child),
-        ),
-        child: icon,
-      );
-    }
-    if (activeListenable != null) {
-      icon = ValueListenableBuilder<bool>(
-        valueListenable: activeListenable,
-        builder: (_, active, child) => IconTheme(
-          data: IconThemeData(
-            color: active ? DzColors.accent : DzColors.text2,
+    final fg = on ? DzColors.onAccent : DzColors.text;
+    return Material(
+      color: on ? DzColors.accent : DzColors.elevated,
+      borderRadius: BorderRadius.circular(26),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.fast_rewind, size: 22, color: fg),
+                const SizedBox(width: 6),
+                Text(
+                  'Replay',
+                  style: DzText.body(color: fg, w: FontWeight.w700)
+                      .copyWith(fontSize: 16),
+                ),
+              ],
+            ),
           ),
-          child: child!,
         ),
-        child: icon,
-      );
-    }
-    return icon;
+      ),
+    );
   }
 }

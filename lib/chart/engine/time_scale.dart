@@ -37,7 +37,9 @@ class TimeScale {
       isUtc: true,
     ).toLocal();
 
-    if (tf == ChartTimeframe.d1 || tf == ChartTimeframe.w1) {
+    if (tf == ChartTimeframe.d1 ||
+        tf == ChartTimeframe.w1 ||
+        tf == ChartTimeframe.mn1) {
       return _monthDay(dt);
     }
 

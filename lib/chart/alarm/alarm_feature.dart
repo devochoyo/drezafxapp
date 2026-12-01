@@ -226,7 +226,7 @@ class AlarmChartFeature extends ChartFeature {
     return [
       ChartToolbarItem(
         id: 'alarm',
-        icon: Icons.notifications_outlined,
+        icon: Icons.alarm_outlined,
         tooltip: 'Set alarm',
         onTap: _toggleDraft,
         placement: ChartToolbarPlacement.bottomBar,

@@ -54,14 +54,15 @@ class Candle {
 }
 
 enum ChartTimeframe {
-  m1('M1', 60),
-  m5('M5', 300),
-  m15('M15', 900),
-  h1('H1', 3600),
-  h2('H2', 7200),
-  h4('H4', 14400),
-  d1('D1', 86400),
-  w1('W1', 604800);
+  m1('1m', 60),
+  m5('5m', 300),
+  m15('15m', 900),
+  h1('1H', 3600),
+  h2('2H', 7200),
+  h4('4H', 14400),
+  d1('1D', 86400),
+  w1('1W', 604800),
+  mn1('1M', 2592000);
 
   const ChartTimeframe(this.label, this.seconds);
 
@@ -71,8 +72,22 @@ enum ChartTimeframe {
   /// The app default.
   static const ChartTimeframe defaultTimeframe = ChartTimeframe.h1;
 
-  /// Deriv offers no weekly candles: W1 is built from D1 candles.
-  bool get isDerived => this == ChartTimeframe.w1;
+  /// Deriv offers no weekly / monthly candles: they are built from D1.
+  bool get isDerived =>
+      this == ChartTimeframe.w1 || this == ChartTimeframe.mn1;
+
+  /// Timeframes shown in the chart's timeframe bar (weekly stays supported
+  /// for saved preferences but is not listed).
+  static const List<ChartTimeframe> barItems = [
+    m1,
+    m5,
+    m15,
+    h1,
+    h2,
+    h4,
+    d1,
+    mn1,
+  ];
 
   /// Granularity (seconds) to request from Deriv.
   int get sourceGranularity => isDerived ? 86400 : seconds;
@@ -80,6 +95,11 @@ enum ChartTimeframe {
   /// Start (epoch seconds, UTC) of the candle bucket containing [epoch].
   /// Weekly buckets start on Monday 00:00 UTC (the Unix epoch is a Thursday).
   int bucketStart(int epoch) {
+    if (this == ChartTimeframe.mn1) {
+      // Monthly buckets start on the 1st at 00:00 UTC.
+      final d = DateTime.fromMillisecondsSinceEpoch(epoch * 1000, isUtc: true);
+      return DateTime.utc(d.year, d.month).millisecondsSinceEpoch ~/ 1000;
+    }
     if (this == ChartTimeframe.w1) {
       const mondayOffset = 4 * 86400;
       return ((epoch - mondayOffset) ~/ seconds) * seconds + mondayOffset;
@@ -190,6 +210,10 @@ abstract class ChartOverlay extends ChangeNotifier {
   bool hitTest(Offset position, ChartCoordinateMapper map);
 
   void onTap(Offset position, ChartCoordinateMapper map) {}
+
+  /// A clean tap inside the plot that no overlay claimed (empty chart).
+  /// Used to deselect shapes and dismiss their style popup.
+  void onEmptyTap() {}
   void onDragStart(Offset position, ChartCoordinateMapper map) {}
   void onDragUpdate(Offset position, Offset delta, ChartCoordinateMapper map) {}
   void onDragEnd(ChartCoordinateMapper map) {}

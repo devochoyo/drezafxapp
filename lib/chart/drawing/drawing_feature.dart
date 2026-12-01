@@ -6,23 +6,22 @@ import 'drawing_overlay.dart';
 import 'drawing_sheet.dart';
 import 'drawing_store.dart';
 import 'drawing_style_bar.dart';
-import 'undo_stack.dart';
 
-/// Chart feature: Trendline, Rectangle, Horizontal Line + undo/redo.
+/// Chart feature: Trendline, Rectangle, Horizontal Line.
 class DrawingChartFeature extends ChartFeature {
   ChartController? _controller;
   DrawingOverlay? _overlay;
   final DrawingStore _store = DrawingStore();
-  final DrawingUndoStack _undo = DrawingUndoStack();
   final ValueNotifier<bool> _armed = ValueNotifier(false);
-  final ValueNotifier<bool> _canUndo = ValueNotifier(false);
-  final ValueNotifier<bool> _canRedo = ValueNotifier(false);
+
+  /// True while a tool is armed OR a shape is selected (pencil highlight).
+  final ValueNotifier<bool> _engaged = ValueNotifier(false);
+
+  /// Currently armed tool (landscape sidebar highlights it).
+  final ValueNotifier<DrawingType?> armedType = ValueNotifier(null);
   String? _symbol;
   bool _stayInMode = false;
   bool _magnet = false;
-
-  // Snapshot before the current gesture for a single undo entry.
-  List<DrawingShape>? _preGestureSnapshot;
 
   @override
   String get id => 'drawing';
@@ -34,14 +33,9 @@ class DrawingChartFeature extends ChartFeature {
 
     _overlay = DrawingOverlay(
       onShapesChanged: _onShapesCommitted,
-      onBeforeMutation: () {
-        final o = _overlay;
-        if (o != null) {
-          _preGestureSnapshot = List<DrawingShape>.from(o.shapes);
-        }
-      },
     );
     controller.addOverlay(_overlay!);
+    _overlay!.addListener(_onOverlayChanged);
     controller.addListener(_onControllerChanged);
 
     _loadForSymbol(controller.symbol);
@@ -56,8 +50,6 @@ class DrawingChartFeature extends ChartFeature {
         _store.flush(_symbol!, _overlay!.shapes);
       }
       _symbol = c.symbol;
-      _undo.clear();
-      _updateUndoFlags();
       _loadForSymbol(c.symbol);
     }
   }
@@ -73,32 +65,43 @@ class DrawingChartFeature extends ChartFeature {
     final symbol = _symbol;
     if (overlay == null || symbol == null) return;
 
-    // Push undo snapshot from before the gesture if we have one.
-    if (_preGestureSnapshot != null) {
-      _undo.push(_preGestureSnapshot!);
-      _preGestureSnapshot = null;
-      _updateUndoFlags();
-    } else {
-      // Creation / style / delete — push current-minus-last-change is hard;
-      // push the previous shapes list by cloning before mutation next time.
-      // For style/delete we push explicitly in those methods.
-    }
-
     _store.saveDebounced(symbol, overlay.shapes);
-    _armed.value = overlay.armedTool != null;
+    _syncArmed();
     notifyListeners();
   }
 
-  void _pushUndoBeforeMutation() {
-    final overlay = _overlay;
-    if (overlay == null) return;
-    _undo.push(overlay.shapes);
-    _updateUndoFlags();
+  String? _lastSel;
+  DrawingType? _lastArmed;
+
+  /// Rebuild the screen only when selection / armed tool changes (not on
+  /// every drag frame).
+  void _onOverlayChanged() {
+    final o = _overlay;
+    if (o == null) return;
+    if (o.selectedId == _lastSel && o.armedTool == _lastArmed) return;
+    _lastSel = o.selectedId;
+    _lastArmed = o.armedTool;
+    _syncArmed();
+    notifyListeners();
   }
 
-  void _updateUndoFlags() {
-    _canUndo.value = _undo.canUndo;
-    _canRedo.value = _undo.canRedo;
+  void _syncArmed() {
+    final o = _overlay;
+    _armed.value = o?.armedTool != null;
+    armedType.value = o?.armedTool;
+    _engaged.value = o != null && (o.armedTool != null || o.selectedId != null);
+  }
+
+  /// Arms [tool] directly (landscape sidebar). Null = back to pointer.
+  void armTool(DrawingType? tool) {
+    final o = _overlay;
+    if (o == null) return;
+    o.stayInMode = _stayInMode;
+    o.magnet = _magnet;
+    if (tool == null) o.select(null);
+    o.arm(tool);
+    _syncArmed();
+    notifyListeners();
   }
 
   @override
@@ -110,6 +113,7 @@ class DrawingChartFeature extends ChartFeature {
       if (sym != null) {
         _store.flush(sym, o.shapes);
       }
+      o.removeListener(_onOverlayChanged);
       c.removeOverlay(o);
       c.removeListener(_onControllerChanged);
     }
@@ -117,6 +121,8 @@ class DrawingChartFeature extends ChartFeature {
     _overlay = null;
     _controller = null;
     _armed.value = false;
+    armedType.value = null;
+    _engaged.value = false;
   }
 
   Future<void> _openSheet(BuildContext context) async {
@@ -135,7 +141,6 @@ class DrawingChartFeature extends ChartFeature {
       onClearAll: () {
         final o = _overlay;
         if (o == null) return;
-        _pushUndoBeforeMutation();
         o.setShapes([]);
         o.select(null);
         _onShapesCommitted();
@@ -144,39 +149,13 @@ class DrawingChartFeature extends ChartFeature {
     if (tool != null) {
       _overlay?.stayInMode = _stayInMode;
       _overlay?.magnet = _magnet;
-      // Snapshot before creation.
-      _preGestureSnapshot = List<DrawingShape>.from(_overlay?.shapes ?? []);
       _overlay?.arm(tool);
-      _armed.value = true;
+      _syncArmed();
       notifyListeners();
     } else {
       // Closed without choosing — disarm if was armed.
       // Keep current arm state.
     }
-  }
-
-  void _doUndo() {
-    final o = _overlay;
-    if (o == null) return;
-    final prev = _undo.undo(o.shapes);
-    if (prev == null) return;
-    o.setShapes(prev);
-    o.select(null);
-    if (_symbol != null) _store.saveDebounced(_symbol!, prev);
-    _updateUndoFlags();
-    notifyListeners();
-  }
-
-  void _doRedo() {
-    final o = _overlay;
-    if (o == null) return;
-    final next = _undo.redo(o.shapes);
-    if (next == null) return;
-    o.setShapes(next);
-    o.select(null);
-    if (_symbol != null) _store.saveDebounced(_symbol!, next);
-    _updateUndoFlags();
-    notifyListeners();
   }
 
   @override
@@ -190,7 +169,7 @@ class DrawingChartFeature extends ChartFeature {
           if (_overlay?.armedTool != null) {
             // Toggle off.
             _overlay?.arm(null);
-            _armed.value = false;
+            _syncArmed();
             notifyListeners();
           } else {
             _openSheet(context);
@@ -198,25 +177,7 @@ class DrawingChartFeature extends ChartFeature {
         },
         placement: ChartToolbarPlacement.bottomBar,
         order: 40,
-        active: _armed,
-      ),
-      ChartToolbarItem(
-        id: 'undo',
-        icon: Icons.undo,
-        tooltip: 'Undo',
-        onTap: _doUndo,
-        placement: ChartToolbarPlacement.topBar,
-        order: 10,
-        enabled: _canUndo,
-      ),
-      ChartToolbarItem(
-        id: 'redo',
-        icon: Icons.redo,
-        tooltip: 'Redo',
-        onTap: _doRedo,
-        placement: ChartToolbarPlacement.topBar,
-        order: 11,
-        enabled: _canRedo,
+        active: _engaged,
       ),
     ];
   }
@@ -265,12 +226,10 @@ class DrawingChartFeature extends ChartFeature {
               child: DrawingStyleBar(
                 shape: s,
                 onStyleChanged: (style) {
-                  _pushUndoBeforeMutation();
                   o.updateSelectedStyle(style);
                   _onShapesCommitted();
                 },
                 onDelete: () {
-                  _pushUndoBeforeMutation();
                   o.deleteSelected();
                   _onShapesCommitted();
                 },

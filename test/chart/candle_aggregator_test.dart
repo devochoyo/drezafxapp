@@ -62,4 +62,13 @@ void main() {
       expect(out.last.open, 120);
     });
   });
+
+  group('Monthly timeframe', () {
+    test('buckets start on the 1st at 00:00 UTC', () {
+      // 2025-01-15 12:00 UTC → 2025-01-01 00:00 UTC.
+      expect(ChartTimeframe.mn1.bucketStart(1736942400), 1735689600);
+      expect(ChartTimeframe.mn1.isDerived, isTrue);
+      expect(ChartTimeframe.mn1.label, '1M');
+    });
+  });
 }
